@@ -41,6 +41,24 @@
     button { cursor: pointer; }
     a { color: inherit; }
 
+    .background-video {
+      position: fixed;
+      inset: 0;
+      z-index: -4;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      filter: brightness(0.62) saturate(1.08);
+      transform: scale(1.01);
+      transition: opacity 450ms ease;
+      pointer-events: none;
+    }
+
+    .background-video.active {
+      opacity: 1;
+    }
+
     .blur-background {
       position: fixed;
       inset: -70px;
@@ -49,7 +67,12 @@
       background-size: cover;
       filter: blur(46px) saturate(1.18);
       transform: scale(1.14);
-      transition: background-image 500ms ease;
+      opacity: 1;
+      transition: background-image 500ms ease, opacity 450ms ease;
+    }
+
+    .blur-background.video-active {
+      opacity: 0.32;
     }
 
     .background-shade {
@@ -534,9 +557,43 @@
       gap: 8px;
     }
 
+    .queue-heading-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .queue-heading-row .section-title {
+      margin: 0;
+    }
+
+    .queue-count {
+      color: var(--faint);
+      font-size: 0.72rem;
+      font-weight: 760;
+      text-align: right;
+    }
+
     .queue {
       display: grid;
       gap: 8px;
+    }
+
+    .queue-empty {
+      margin: 0;
+      padding: 13px;
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      color: var(--faint);
+      font-size: 0.78rem;
+      line-height: 1.45;
+      text-align: center;
+    }
+
+    .queue-empty[hidden] {
+      display: none;
     }
 
     .queue-item {
@@ -555,6 +612,20 @@
       background: rgba(255, 255, 255, 0.09);
     }
 
+    .queue-item.current {
+      border-color: color-mix(in srgb, var(--accent-1) 52%, rgba(255,255,255,.18));
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-1) 18%, transparent);
+    }
+
+    .queue-item.archived {
+      opacity: 0.72;
+      background: rgba(255, 255, 255, 0.022);
+    }
+
+    .queue-item.archived:hover {
+      opacity: 0.94;
+    }
+
     .queue-thumb {
       width: 46px;
       height: 46px;
@@ -565,10 +636,48 @@
 
     .queue-main { min-width: 0; cursor: pointer; }
     .queue-title, .queue-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .queue-title { font-size: 0.88rem; font-weight: 820; }
+    .queue-title-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .queue-title { min-width: 0; font-size: 0.88rem; font-weight: 820; }
     .queue-artist { margin-top: 2px; color: var(--muted); font-size: 0.76rem; }
 
+    .queue-badge {
+      flex: 0 0 auto;
+      padding: 3px 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 0.57rem;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .queue-badge.live {
+      border-color: color-mix(in srgb, var(--accent-1) 50%, rgba(255,255,255,.12));
+      color: #fff;
+    }
+
     .queue-actions { display: grid; grid-template-columns: repeat(2, 30px); gap: 4px; }
+    .queue-actions.archive-actions { grid-template-columns: auto; }
+
+    .queue-again {
+      min-height: 30px;
+      padding: 5px 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      font-size: 0.68rem;
+      font-weight: 760;
+      white-space: nowrap;
+    }
 
     .icon-button {
       width: 30px;
@@ -577,6 +686,12 @@
       border-radius: 8px;
       background: rgba(255, 255, 255, 0.06);
       color: #fff;
+    }
+
+    .icon-button:disabled,
+    .button:disabled {
+      cursor: not-allowed;
+      opacity: 0.34;
     }
 
     .admin-note, .status-line {
@@ -614,6 +729,7 @@
   </style>
 </head>
 <body>
+  <video class="background-video" id="backgroundVideo" muted loop playsinline preload="metadata" aria-hidden="true"></video>
   <div class="blur-background" id="blurBackground" aria-hidden="true"></div>
   <div class="background-shade" aria-hidden="true"></div>
 
@@ -632,7 +748,7 @@
       <div class="cover-stage" id="coverStage">
         <canvas class="visualizer-canvas" id="visualizerCanvas" aria-hidden="true"></canvas>
         <div class="cover-frame" id="coverFrame">
-          <img class="album-art" id="albumArt" alt="" />
+          <img class="album-art" id="albumArt" src="https://i.scdn.co/image/ab67616d0000b27338906032688bb13b135ce19a" alt="Pulsewidth by Aphex Twin album artwork" />
         </div>
         <button class="cover-play" id="coverPlayButton" type="button" aria-label="Play preview">
           <span id="coverPlayIcon"></span>
@@ -640,8 +756,8 @@
       </div>
 
       <div class="track-info">
-        <h1 class="track-title" id="trackTitle">Loading...</h1>
-        <p class="artist" id="artist"></p>
+        <h1 class="track-title" id="trackTitle">Pulsewidth</h1>
+        <p class="artist" id="artist">Aphex Twin</p>
         <div class="track-metadata" id="trackMetadata" hidden></div>
         <p class="description" id="description"></p>
       </div>
@@ -695,12 +811,25 @@
     </section>
 
     <section class="section">
-      <h3 class="section-title">Queue</h3>
+      <div class="queue-heading-row">
+        <h3 class="section-title">Live &amp; queued</h3>
+        <span class="queue-count" id="activeQueueCount"></span>
+      </div>
       <div class="button-grid" style="margin-bottom:10px">
         <button class="button primary" id="addSong" type="button">Add song</button>
         <button class="button" id="duplicateSong" type="button">Duplicate selected</button>
       </div>
       <div class="queue" id="songQueue"></div>
+    </section>
+
+    <section class="section">
+      <div class="queue-heading-row">
+        <h3 class="section-title">Previously featured</h3>
+        <span class="queue-count" id="usedSongsCount"></span>
+      </div>
+      <p class="admin-note" style="margin:0 0 10px">Songs move here automatically after the next Sunday selection becomes live. They will not cycle back into the active queue.</p>
+      <div class="queue" id="usedSongsList"></div>
+      <p class="queue-empty" id="emptyUsedSongs">No songs have finished their featured week yet.</p>
     </section>
 
     <section class="section">
@@ -744,6 +873,12 @@
       </div>
 
       <div class="field">
+        <label for="backgroundVideoInput">Optional looping background video URL</label>
+        <input id="backgroundVideoInput" type="url" placeholder="https://example.com/background-loop.mp4" />
+        <p class="admin-note">Use a direct MP4 or WebM URL that you are allowed to host. The blurred album artwork remains the fallback.</p>
+      </div>
+
+      <div class="field">
         <label for="previewInput">Optional uploaded audio fallback</label>
         <input id="previewInput" type="text" placeholder="Optional direct audio URL" />
         <button class="button" id="uploadAudio" type="button" style="width:100%;margin-top:8px">Upload audio fallback</button>
@@ -768,22 +903,26 @@
       <div class="button-grid">
         <button class="button" id="exportData" type="button">Export JSON</button>
         <button class="button" id="importData" type="button">Import JSON</button>
+        <button class="button" id="fillMissingLinks" type="button">Fill Apple + YouTube links</button>
         <button class="button danger" id="resetData" type="button">Reset site</button>
       </div>
       <input id="dataFile" type="file" accept="application/json,.json" hidden />
-      <p class="status-line" id="cloudSaveStatus">Connect to Netlify to enable live saving.</p>
-      <p class="admin-note">Changes save automatically to shared Netlify storage after you unlock Admin. Every browser loads the same published queue. Local browser storage is kept only as a migration backup.</p>
+      <p class="status-line" id="linkFillStatus"></p>
+      <p class="status-line" id="cloudSaveStatus">Connect to Cloudflare to enable live saving.</p>
+      <p class="admin-note">Changes save automatically to shared Cloudflare storage after you unlock Admin. Every browser loads the same published queue. Local browser storage is kept only as a migration backup.</p>
     </section>
   </aside>
 
   <script>
     "use strict";
 
+    const APP_BUILD = "cloudflare-archive-video-apple-youtube-autofill-2026-07-30";
     const STORAGE_KEY = "songOfTheWeekFromScratchV1"; // Kept for automatic migration from the prior build.
     const ADMIN_SESSION_KEY = "calebsMusicAdminTokenV1";
     const SITE_DATA_API = "/api/site-data";
     const ADMIN_LOGIN_API = "/api/admin-login";
     const MEDIA_API = "/api/media";
+    const LINK_RESOLVER_API = "/api/resolve-links";
     const PACIFIC_TIME_ZONE = "America/Los_Angeles";
     const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -792,40 +931,7 @@
     const OPEN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6h-2V7.4l-7.3 7.3-1.4-1.4L16.6 6H14V4zM5 5h6v2H7v10h10v-4h2v6H5V5z"/></svg>';
     const IS_EMBEDDED = window.self !== window.top;
 
-    const DEFAULT_DATA = {
-      firstSwitchDate: "2026-07-26",
-      selectedIndex: 0,
-      songs: [
-        {
-          title: "Example Song",
-          artist: "Example Artist",
-          description: "Open Admin and import a Spotify link to replace this example.",
-          albumArt: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAwIDEwMDAiPgo8ZGVmcz4KICA8bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj4KICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZmNGY4NiIvPgogICAgPHN0b3Agb2Zmc2V0PSIwLjQ4IiBzdG9wLWNvbG9yPSIjN2I0Y2ZmIi8+CiAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyMmM2ZDgiLz4KICA8L2xpbmVhckdyYWRpZW50PgogIDxyYWRpYWxHcmFkaWVudCBpZD0iciIgY3g9IjUwJSIgY3k9IjQ1JSIgcj0iNjUlIj4KICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIgc3RvcC1vcGFjaXR5PSIuNDIiLz4KICAgIDxzdG9wIG9mZnNldD0iLjQ1IiBzdG9wLWNvbG9yPSIjZmZmZmZmIiBzdG9wLW9wYWNpdHk9Ii4wNiIvPgogICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDAwMDAwIiBzdG9wLW9wYWNpdHk9Ii4zMiIvPgogIDwvcmFkaWFsR3JhZGllbnQ+CjwvZGVmcz4KPHJlY3Qgd2lkdGg9IjEwMDAiIGhlaWdodD0iMTAwMCIgZmlsbD0idXJsKCNnKSIvPgo8Y2lyY2xlIGN4PSIyNjAiIGN5PSIyNTAiIHI9IjI3MCIgZmlsbD0iI2ZmYjg0ZCIgb3BhY2l0eT0iLjM1Ii8+CjxjaXJjbGUgY3g9Ijc4MCIgY3k9IjY2MCIgcj0iMzQwIiBmaWxsPSIjMTczYmZmIiBvcGFjaXR5PSIuMzQiLz4KPHBhdGggZD0iTTAgNzQwIEMyMTAgNTkwIDM1MCA5MjAgNTYwIDcyMCBTODUwIDUyMCAxMDAwIDY1MCBWMTAwMCBIMFoiIGZpbGw9IiMwODA5MTYiIG9wYWNpdHk9Ii40NSIvPgo8cmVjdCB3aWR0aD0iMTAwMCIgaGVpZ2h0PSIxMDAwIiBmaWxsPSJ1cmwoI3IpIi8+Cjx0ZXh0IHg9IjcwIiB5PSI4NjAiIGZpbGw9IndoaXRlIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNzYiIGZvbnQtd2VpZ2h0PSI4MDAiIGxldHRlci1zcGFjaW5nPSI3Ij5TT05HIE9GPC90ZXh0Pgo8dGV4dCB4PSI3MCIgeT0iOTQwIiBmaWxsPSJ3aGl0ZSIgZm9udC1mYW1pbHk9InN5c3RlbS11aSxzYW5zLXNlcmlmIiBmb250LXNpemU9Ijc2IiBmb250LXdlaWdodD0iODAwIiBsZXR0ZXItc3BhY2luZz0iNyI+VEhFIFdFRUs8L3RleHQ+Cjwvc3ZnPg==",
-          previewUrl: "",
-          previewSource: "",
-          previewStoreUrl: "",
-          album: "",
-          releaseDate: "",
-          genre: "",
-          durationMs: 0,
-          explicit: false,
-          trackNumber: 0,
-          trackCount: 0,
-          sourceType: "song",
-          links: {
-            spotify: "",
-            appleMusic: "",
-            soundcloud: "",
-            youtubeMusic: "",
-            bandcamp: "",
-            tidal: "",
-            amazonMusic: "",
-            deezer: "",
-            songlink: ""
-          }
-        }
-      ]
-    };
+    const DEFAULT_DATA = {"firstSwitchDate":"2026-07-26","selectedIndex":4,"songs":[{"title":"Twoism","artist":"Boards of Canada","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b273f49a49ce8736c14f4d4990fb","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/782SbEcG0PrGEaFkvKehrd","appleMusic":"https://music.apple.com/us/album/twoism/274007376?i=274007381","soundcloud":"","youtubeMusic":"https://music.youtube.com/watch?v=4CE29HLQSnk&feature=gws_kp_track","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B001E42GOE?trackAsin=B001E42EQO","deezer":"","songlink":""}},{"title":"Pulsewidth","artist":"Aphex Twin","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b27338906032688bb13b135ce19a","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/643gyipSU7dkmrFhJ8UAIm","appleMusic":"https://music.apple.com/nz/song/pulsewidth/1668862662","soundcloud":"","youtubeMusic":"https://music.youtube.com/watch?v=OtAweb0IV14&feature=gws_kp_track","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B073JTXVYG?trackAsin=B073SCYJ1Y","deezer":"","songlink":""}},{"title":"Black Focus","artist":"Yussef Kamaal","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b273562dc61130f5e388e16d775b","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":15028,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/2Ut8TMXm9t1zYlToyh4r0O","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B091JQM53T?trackAsin=B091JRW56R","deezer":"","songlink":""}},{"title":"Купидон","artist":"Кассета","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b2738fa6b34c58e756908623c714","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/2eSGea6mrlRetWSJCd07IT","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B0BZWQM54T?trackAsin=B0BZWVR5KR","deezer":"","songlink":""}},{"title":"Anasickmodular","artist":"Floating Points","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b273216a393a7606aa7de52c4636","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":27678,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/78Ct2qlEtSMw3CG6zWwAyz","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B07X2Z8NMC?trackAsin=B07X44N2DC","deezer":"","songlink":""}},{"title":"Mediterranean Acid","artist":"Ceephax Acid Crew","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b273f5677589c85e6ef842bdfc84","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/3JU2BQQpAIGHAnuhkFa7UQ","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B07GNMMLJB?trackAsin=B07GNM5S8Y","deezer":"","songlink":""}},{"title":"Right","artist":"Khruangbin","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b273c556944b3599f55cb62f731a","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/3ezJklJWZRm6pWI3DQjW9e","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B092TMJ996?trackAsin=B092TMFSW7","deezer":"","songlink":""}},{"title":"My Tongue Your Spit","artist":"David Shaw and The Beat","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b2737e115c1eea3ad3ded8b8b784","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/7GplwrrJA7j24WV5oATGU2","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B0BYC1MMDN?trackAsin=B0BYC8HFM5","deezer":"","songlink":""}},{"title":"Souk el Ahad","artist":"Charif Megarbane","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b2730b2f8a24511e5de500c55d3d","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":15410,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/4ykaaBQsxP1pnL57LU5syd","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B0FM3V6HPB?trackAsin=B0FM3TWYZ2","deezer":"","songlink":""}},{"title":"Modular Mix","artist":"Air","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b273345d6b305ba4e618ce86749a","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/7l7Z0eHAZ4uoNho7moZlTv","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B00X5MANE8?trackAsin=B00X5MASR0","deezer":"","songlink":""}},{"title":"Perry In Dub","artist":"Lee \"Scratch\" Perry","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b273f550e89a66884f08d7b282ec","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/1FDoQUS7WxdsCJNvHICBLM","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B00HG6B028?trackAsin=B00HG6B0AK","deezer":"","songlink":""}},{"title":"I Love Acid","artist":"Luke Vibert","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b27393f97fcfdb818b50d4a3848d","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/4BR6nukSZQ2AhNAoaHrtdw","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B001DXD7JO?trackAsin=B001DXAU0S","deezer":"","songlink":""}},{"title":"Plate","artist":"Genevieve Artadi","description":"","albumArt":"https://i.scdn.co/image/ab67616d0000b2739d9bf3fd5ba6d618d163b3f7","previewUrl":"","previewSource":"","previewStoreUrl":"","album":"","releaseDate":"","genre":"","durationMs":29713,"explicit":false,"trackNumber":0,"trackCount":0,"sourceType":"song","links":{"spotify":"https://open.spotify.com/track/3vFG1ZcB68ACOdeY99aYIm","appleMusic":"","soundcloud":"","youtubeMusic":"","bandcamp":"","tidal":"","amazonMusic":"https://music.amazon.com/albums/B0BSNQFG19?trackAsin=B0BSNR6KGN","deezer":"","songlink":""}}]};
 
     const SERVICE_NAMES = {
       spotify: "Spotify",
@@ -847,6 +953,7 @@
     const $ = id => document.getElementById(id);
 
     const elements = {
+      backgroundVideo: $("backgroundVideo"),
       blurBackground: $("blurBackground"),
       scheduleStatus: $("scheduleStatus"),
       coverStage: $("coverStage"),
@@ -872,6 +979,10 @@
       firstSwitchDate: $("firstSwitchDate"),
       scheduleAdminNote: $("scheduleAdminNote"),
       songQueue: $("songQueue"),
+      activeQueueCount: $("activeQueueCount"),
+      usedSongsList: $("usedSongsList"),
+      usedSongsCount: $("usedSongsCount"),
+      emptyUsedSongs: $("emptyUsedSongs"),
       spotifyInput: $("spotifyInput"),
       spotifyStatus: $("spotifyStatus"),
       titleInput: $("titleInput"),
@@ -880,13 +991,19 @@
       descriptionInput: $("descriptionInput"),
       artworkInput: $("artworkInput"),
       artworkFile: $("artworkFile"),
+      backgroundVideoInput: $("backgroundVideoInput"),
       previewInput: $("previewInput"),
       previewStatus: $("previewStatus"),
       audioFile: $("audioFile"),
       appleMusicInput: $("appleMusicInput"),
       youtubeMusicInput: $("youtubeMusicInput"),
       amazonMusicInput: $("amazonMusicInput"),
+      duplicateSongButton: $("duplicateSong"),
+      moveUpButton: $("moveUp"),
+      moveDownButton: $("moveDown"),
+      deleteSongButton: $("deleteSong"),
       dataFile: $("dataFile"),
+      linkFillStatus: $("linkFillStatus"),
       cloudSaveStatus: $("cloudSaveStatus")
     };
 
@@ -916,7 +1033,10 @@
     let spotifyIframeApi = null;
     let spotifyController = null;
     let spotifyControllerReady = false;
+    let spotifyControllerCreating = false;
+    let spotifyControllerGeneration = 0;
     let spotifyLoadedUrl = "";
+    let spotifyRequestedUrl = "";
     let spotifyPlayAttemptCounter = 0;
     let spotifyHeartbeatTimer = null;
     let spotifyPlayback = {
@@ -961,6 +1081,7 @@
         artist: song.artist || "Unknown Artist",
         description: song.description || "",
         albumArt: song.albumArt || "",
+        backgroundVideo: song.backgroundVideo || "",
         previewUrl: song.previewUrl || "",
         previewSource: song.previewSource || "",
         previewStoreUrl: song.previewStoreUrl || "",
@@ -1019,7 +1140,7 @@
         return true;
       } catch (error) {
         console.error(error);
-        setCloudStatus("The local backup is full. Uploaded media should be stored through Netlify rather than embedded in JSON.", "error");
+        setCloudStatus("The local backup is full. Uploaded media storage is unavailable in this D1-only Cloudflare version. Use Spotify artwork and playback links instead.", "error");
         return false;
       }
     }
@@ -1098,7 +1219,11 @@
       try {
         const response = await fetch(`${SITE_DATA_API}?t=${Date.now()}`, {
           cache: "no-store",
-          headers: { "accept": "application/json" }
+          credentials: "same-origin",
+          headers: {
+            "accept": "application/json",
+            "cache-control": "no-cache"
+          }
         });
         if (!response.ok) throw new Error(`Load failed (${response.status})`);
         const result = await response.json();
@@ -1146,16 +1271,42 @@
       return Date.UTC(year, month - 1, day);
     }
 
+    function nextPacificSundaySerial() {
+      const today = getPacificDateSerial();
+      const weekday = new Date(today).getUTCDay();
+      const daysUntilSunday = weekday === 0 ? 7 : 7 - weekday;
+      return today + daysUntilSunday * DAY_MS;
+    }
+
+    function rebaseScheduleForNewQueueItem(stateBeforeAdd) {
+      if (!stateBeforeAdd || stateBeforeAdd.absoluteStep <= stateBeforeAdd.index) return;
+      const nextSunday = nextPacificSundaySerial();
+      const rebasedAnchor = nextSunday - stateBeforeAdd.index * 7 * DAY_MS;
+      data.firstSwitchDate = new Date(rebasedAnchor).toISOString().slice(0, 10);
+    }
+
     function getRotationState() {
       const anchor = dateStringToSerial(data.firstSwitchDate);
       const today = getPacificDateSerial();
       const daysSinceAnchor = Math.floor((today - anchor) / DAY_MS);
       const absoluteStep = daysSinceAnchor < 0 ? 0 : Math.floor(daysSinceAnchor / 7) + 1;
-      const index = data.songs.length ? modulo(absoluteStep, data.songs.length) : 0;
-      const nextSwitch = daysSinceAnchor < 0
-        ? anchor
-        : anchor + (Math.floor(daysSinceAnchor / 7) + 1) * 7 * DAY_MS;
-      return { anchor, absoluteStep, index, nextSwitch };
+      const lastIndex = Math.max(0, data.songs.length - 1);
+      const index = data.songs.length ? Math.min(absoluteStep, lastIndex) : 0;
+      const hasNext = data.songs.length > 0 && index < lastIndex;
+      const nextSwitch = hasNext
+        ? (daysSinceAnchor < 0
+            ? anchor
+            : anchor + (Math.floor(daysSinceAnchor / 7) + 1) * 7 * DAY_MS)
+        : null;
+      return {
+        anchor,
+        absoluteStep,
+        index,
+        nextSwitch,
+        hasNext,
+        usedCount: index,
+        queuedCount: Math.max(0, data.songs.length - index - 1)
+      };
     }
 
     function formatScheduleDate(serial) {
@@ -1178,8 +1329,14 @@
 
     function updateScheduleText() {
       const state = getRotationState();
-      elements.scheduleStatus.textContent = `Next song: ${formatScheduleDate(state.nextSwitch)} at 12:00 a.m. PT`;
-      elements.scheduleAdminNote.textContent = `The public page currently shows queue item ${state.index + 1}. It changes next on ${formatScheduleDate(state.nextSwitch)} at 12:00 a.m. Pacific Time.`;
+      const currentSong = data.songs[state.index];
+      if (state.hasNext) {
+        elements.scheduleStatus.textContent = `Next song: ${formatScheduleDate(state.nextSwitch)} at 12:00 a.m. PT`;
+        elements.scheduleAdminNote.textContent = `“${currentSong?.title || "Current song"}” is live. ${state.queuedCount} song${state.queuedCount === 1 ? " is" : "s are"} queued, and ${state.usedCount} song${state.usedCount === 1 ? " has" : "s have"} already been featured.`;
+      } else {
+        elements.scheduleStatus.textContent = "No next song queued";
+        elements.scheduleAdminNote.textContent = `“${currentSong?.title || "Current song"}” stays live until another song is added to the queue. ${state.usedCount} song${state.usedCount === 1 ? " has" : "s have"} already been featured.`;
+      }
     }
 
     function formatTime(seconds) {
@@ -1238,7 +1395,20 @@
     }
 
     function trySpotifyPlayback(song) {
-      if (!song?.links?.spotify || !spotifyController || !spotifyControllerReady) return false;
+      if (!song?.links?.spotify) return false;
+
+      // A D1 refresh can render the same song again while Spotify is still
+      // creating its iframe controller. Make sure a controller is requested,
+      // then wait for Spotify's official ready event rather than talking to a
+      // stale controller.
+      if (!spotifyController || !spotifyControllerReady) {
+        mountSpotifyPlayer(song.links.spotify);
+        elements.audioStatus.textContent = "Spotify is loading. Try the artwork button again in a moment.";
+        return false;
+      }
+
+      const controllerAtClick = spotifyController;
+      const attempt = ++spotifyPlayAttemptCounter;
 
       try {
         const nearEnd =
@@ -1246,31 +1416,42 @@
           (spotifyPlayback.duration > 0 &&
             spotifyPlayback.position >= spotifyPlayback.duration - 500);
 
-        // togglePlay() does not consistently restart an Embed once its preview
-        // has reached the end. Explicitly rewind first, then play.
+        // This is the behavior that proved most reliable with Spotify track
+        // previews: use togglePlay for ordinary paused playback, but perform
+        // an explicit restart after the preview has concluded.
         if (nearEnd) {
           spotifyPlayback.hasEnded = false;
           spotifyPlayback.position = 0;
           spotifyPlayback.isPaused = false;
           spotifyPlayback.isBuffering = true;
           setPlayIcons(true);
-          spotifyController.seek(0);
-          spotifyController.play();
+
+          if (typeof controllerAtClick.restart === "function") {
+            controllerAtClick.restart();
+          } else {
+            controllerAtClick.seek(0);
+            controllerAtClick.play();
+          }
           return true;
         }
 
         if (!spotifyPlayback.isPaused && !spotifyPlayback.isBuffering) {
-          spotifyController.pause();
+          controllerAtClick.pause();
         } else {
-          // This preserves the button behavior that was reliable before the
-          // end-state patch while still allowing the explicit restart above.
-          spotifyController.togglePlay();
+          controllerAtClick.togglePlay();
         }
+
+        // If this controller was replaced by a later render, do not let this
+        // click alter the icon for the new controller.
+        setTimeout(() => {
+          if (attempt !== spotifyPlayAttemptCounter || controllerAtClick !== spotifyController) return;
+          if (!spotifyControllerReady) setPlayIcons(false);
+        }, 900);
         return true;
       } catch (error) {
         console.error(error);
         try {
-          spotifyController.togglePlay();
+          controllerAtClick.togglePlay();
           return true;
         } catch (fallbackError) {
           console.error(fallbackError);
@@ -1347,6 +1528,52 @@
       });
     }
 
+    function renderBackgroundMedia(song) {
+      const videoUrl = String(song?.backgroundVideo || "").trim();
+      const video = elements.backgroundVideo;
+
+      elements.blurBackground.style.backgroundImage = song.albumArt
+        ? `url("${String(song.albumArt).replaceAll('"', '\\"')}")`
+        : "linear-gradient(135deg, #2a2a32, #09090d)";
+
+      if (!videoUrl) {
+        video.pause();
+        video.removeAttribute("src");
+        video.dataset.source = "";
+        video.classList.remove("active");
+        video.hidden = true;
+        video.load();
+        elements.blurBackground.classList.remove("video-active");
+        return;
+      }
+
+      if (video.dataset.source !== videoUrl) {
+        video.pause();
+        video.classList.remove("active");
+        video.src = videoUrl;
+        video.dataset.source = videoUrl;
+        video.load();
+      }
+
+      video.hidden = false;
+      video.muted = true;
+      video.defaultMuted = true;
+      elements.blurBackground.classList.add("video-active");
+      const requestedSource = videoUrl;
+      const playRequest = video.play();
+      if (playRequest && typeof playRequest.catch === "function") {
+        playRequest.then(() => {
+          if (video.dataset.source === requestedSource) video.classList.add("active");
+        }).catch(() => {
+          if (video.dataset.source !== requestedSource) return;
+          video.classList.remove("active");
+          elements.blurBackground.classList.remove("video-active");
+        });
+      } else if (video.dataset.source === requestedSource) {
+        video.classList.add("active");
+      }
+    }
+
     function renderPublic(index) {
       const song = data.songs[index];
       if (!song) return;
@@ -1362,14 +1589,20 @@
       elements.description.hidden = !song.description;
       elements.albumArt.src = song.albumArt || "";
       elements.albumArt.alt = `${song.title} by ${song.artist} album artwork`;
-      elements.blurBackground.style.backgroundImage = song.albumArt
-        ? `url("${String(song.albumArt).replaceAll('"', '\\"')}")`
-        : "linear-gradient(135deg, #2a2a32, #09090d)";
+      renderBackgroundMedia(song);
 
       extractPalette(song.albumArt, song);
       renderLinks(song);
       loadPlaybackForSong(song);
-      updateScheduleText();
+
+      const liveIndex = publicSongIndex();
+      if (isAdminOpen() && index !== liveIndex) {
+        elements.scheduleStatus.textContent = index < liveIndex
+          ? "Admin preview • previously featured"
+          : "Admin preview • queued";
+      } else {
+        updateScheduleText();
+      }
     }
 
     function renderLinks(song) {
@@ -1451,6 +1684,7 @@
 
     function finishSpotifyPlayback() {
       clearSpotifyHeartbeat();
+      ++spotifyPlayAttemptCounter;
       spotifyPlayback.isPaused = true;
       spotifyPlayback.isBuffering = false;
       spotifyPlayback.hasEnded = true;
@@ -1461,16 +1695,47 @@
       stopVisualizerEffects();
     }
 
-    function attachSpotifyController(controller) {
+    function attachSpotifyController(controller, generation, initialUrl) {
+      // Multiple public renders can happen during startup: first the built-in
+      // fallback queue, then the shared D1 queue. Ignore any controller that
+      // belongs to an older render so the album button never points at a
+      // detached Spotify iframe.
+      if (generation !== spotifyControllerGeneration) {
+        try { controller.destroy?.(); } catch {}
+        return;
+      }
+
       spotifyController = controller;
       spotifyControllerReady = false;
+      spotifyControllerCreating = false;
+      spotifyLoadedUrl = initialUrl;
+
+      const isCurrentController = () =>
+        controller === spotifyController && generation === spotifyControllerGeneration;
 
       controller.addListener("ready", () => {
+        if (!isCurrentController()) return;
         spotifyControllerReady = true;
-        elements.coverPlayButton.disabled = false;
+
+        // The requested song may have changed while the iframe was loading.
+        if (spotifyRequestedUrl && spotifyRequestedUrl !== spotifyLoadedUrl) {
+          try {
+            controller.loadEntity(spotifyRequestedUrl);
+            spotifyLoadedUrl = spotifyRequestedUrl;
+          } catch (error) {
+            console.error(error);
+          }
+        }
+
+        const currentSong = data.songs[displayedIndex];
+        const hasSource = Boolean(
+          nativePreviewUrlForSong(currentSong) ||
+          spotifyEntityFromUrl(currentSong?.links?.spotify || "")
+        );
+        elements.coverPlayButton.disabled = !hasSource;
+        elements.audioStatus.textContent = "";
 
         // Explicitly delegate media permissions to Spotify's nested iframe.
-        // This helps when the page itself is embedded by another site.
         const spotifyFrame = elements.spotifyEmbed.querySelector("iframe");
         if (spotifyFrame) {
           spotifyFrame.setAttribute(
@@ -1482,6 +1747,7 @@
       });
 
       controller.addListener("playback_started", event => {
+        if (!isCurrentController()) return;
         spotifyPlayback.isPaused = false;
         spotifyPlayback.isBuffering = false;
         spotifyPlayback.hasEnded = false;
@@ -1491,6 +1757,7 @@
       });
 
       controller.addListener("playback_update", event => {
+        if (!isCurrentController()) return;
         const state = event?.data || {};
         const reachedEnd =
           Boolean(state.isPaused) &&
@@ -1530,26 +1797,55 @@
     }
 
     function mountSpotifyPlayer(spotifyUrl) {
-      if (!spotifyUrl) return;
-      spotifyLoadedUrl = spotifyUrl;
-      elements.spotifyPlayerShell.hidden = false;
-      elements.audioStatus.textContent = "";
-      elements.coverPlayButton.disabled = true;
+      if (!spotifyEntityFromUrl(spotifyUrl)) return;
 
+      spotifyRequestedUrl = spotifyUrl;
+      elements.spotifyPlayerShell.hidden = false;
+
+      // Reuse the one live controller. Re-rendering the same song must not
+      // create another iframe or replace the controller behind the button.
       if (spotifyController && spotifyControllerReady) {
-        try {
-          spotifyController.loadEntity(spotifyUrl);
-          elements.coverPlayButton.disabled = false;
-          return;
-        } catch {}
+        if (spotifyLoadedUrl !== spotifyUrl) {
+          try {
+            spotifyController.loadEntity(spotifyUrl);
+            spotifyLoadedUrl = spotifyUrl;
+            spotifyPlayback.isPaused = true;
+            spotifyPlayback.isBuffering = false;
+            spotifyPlayback.position = 0;
+            spotifyPlayback.duration = 0;
+            spotifyPlayback.hasEnded = false;
+            setPlayIcons(false);
+          } catch (error) {
+            console.error(error);
+          }
+        }
+        elements.coverPlayButton.disabled = false;
+        return;
       }
 
-      if (!spotifyIframeApi) return;
+      // A controller is already being created for this page. Merely update
+      // spotifyRequestedUrl; its ready callback will load the latest song.
+      if (spotifyControllerCreating) {
+        elements.coverPlayButton.disabled = true;
+        return;
+      }
+
+      if (!spotifyIframeApi) {
+        elements.coverPlayButton.disabled = true;
+        return;
+      }
+
+      spotifyControllerCreating = true;
+      spotifyControllerReady = false;
+      elements.coverPlayButton.disabled = true;
       elements.spotifyEmbed.innerHTML = "";
+
+      const generation = ++spotifyControllerGeneration;
+      const initialUrl = spotifyRequestedUrl;
       spotifyIframeApi.createController(
         elements.spotifyEmbed,
-        { url: spotifyUrl, width: "100%", height: 152 },
-        attachSpotifyController
+        { url: initialUrl, width: "100%", height: 152 },
+        controller => attachSpotifyController(controller, generation, initialUrl)
       );
     }
 
@@ -1579,9 +1875,16 @@
       if (hasSpotify) {
         mountSpotifyPlayer(spotifyUrl);
       } else {
-        if (spotifyController && spotifyControllerReady) {
+        spotifyRequestedUrl = "";
+        spotifyLoadedUrl = "";
+        spotifyControllerCreating = false;
+        spotifyControllerReady = false;
+        ++spotifyControllerGeneration;
+        if (spotifyController) {
           try { spotifyController.pause(); } catch {}
+          try { spotifyController.destroy?.(); } catch {}
         }
+        spotifyController = null;
         elements.spotifyEmbed.innerHTML = "";
       }
 
@@ -1660,7 +1963,7 @@
 
       elements.audioStatus.textContent =
         song?.links?.spotify
-          ? "Spotify is still loading. Use the Spotify player below once it appears."
+          ? "Spotify is still loading. The artwork button will activate when the player is ready."
           : "No playable audio is available for this song.";
     }
 
@@ -1957,42 +2260,84 @@
       animationFrame = requestAnimationFrame(drawVisualizer);
     }
 
-    function renderQueue() {
-      elements.songQueue.innerHTML = "";
-      data.songs.forEach((song, index) => {
-        const row = document.createElement("div");
-        row.className = `queue-item${index === data.selectedIndex ? " active" : ""}`;
+    function buildQueueRow(song, index, state) {
+      const archived = index < state.index;
+      const isCurrent = index === state.index;
+      const row = document.createElement("div");
+      row.className = `queue-item${index === data.selectedIndex ? " active" : ""}${archived ? " archived" : ""}${isCurrent ? " current" : ""}`;
 
-        const image = document.createElement("img");
-        image.className = "queue-thumb";
-        image.src = song.albumArt || "";
-        image.alt = "";
-        image.onerror = () => image.removeAttribute("src");
+      const image = document.createElement("img");
+      image.className = "queue-thumb";
+      image.src = song.albumArt || "";
+      image.alt = "";
+      image.onerror = () => image.removeAttribute("src");
 
-        const main = document.createElement("div");
-        main.className = "queue-main";
-        main.innerHTML = `<div class="queue-title">${escapeHtml(song.title)}</div><div class="queue-artist">${escapeHtml(song.artist)}</div>`;
-        main.addEventListener("click", () => selectEditorSong(index));
+      const main = document.createElement("div");
+      main.className = "queue-main";
+      const badge = isCurrent
+        ? '<span class="queue-badge live">Live</span>'
+        : (archived ? '<span class="queue-badge">Used</span>' : '');
+      main.innerHTML = `<div class="queue-title-line"><div class="queue-title">${escapeHtml(song.title)}</div>${badge}</div><div class="queue-artist">${escapeHtml(song.artist)}</div>`;
+      main.addEventListener("click", () => selectEditorSong(index));
 
-        const actions = document.createElement("div");
+      const actions = document.createElement("div");
+      if (archived) {
+        actions.className = "queue-actions archive-actions";
+        const queueAgain = document.createElement("button");
+        queueAgain.className = "queue-again";
+        queueAgain.type = "button";
+        queueAgain.textContent = "Queue again";
+        queueAgain.addEventListener("click", event => {
+          event.stopPropagation();
+          queueArchivedSongAgain(index);
+        });
+        actions.append(queueAgain);
+      } else {
         actions.className = "queue-actions";
         const up = document.createElement("button");
         up.className = "icon-button";
         up.type = "button";
         up.textContent = "↑";
         up.setAttribute("aria-label", "Move up");
-        up.addEventListener("click", () => moveSong(index, -1));
+        up.disabled = isCurrent || index <= state.index + 1;
+        up.addEventListener("click", event => {
+          event.stopPropagation();
+          moveSong(index, -1);
+        });
+
         const down = document.createElement("button");
         down.className = "icon-button";
         down.type = "button";
         down.textContent = "↓";
         down.setAttribute("aria-label", "Move down");
-        down.addEventListener("click", () => moveSong(index, 1));
+        down.disabled = isCurrent || index >= data.songs.length - 1;
+        down.addEventListener("click", event => {
+          event.stopPropagation();
+          moveSong(index, 1);
+        });
         actions.append(up, down);
+      }
 
-        row.append(image, main, actions);
-        elements.songQueue.appendChild(row);
+      row.append(image, main, actions);
+      return row;
+    }
+
+    function renderQueue() {
+      const state = getRotationState();
+      elements.songQueue.innerHTML = "";
+      elements.usedSongsList.innerHTML = "";
+
+      data.songs.forEach((song, index) => {
+        const row = buildQueueRow(song, index, state);
+        if (index < state.index) elements.usedSongsList.appendChild(row);
+        else elements.songQueue.appendChild(row);
       });
+
+      elements.activeQueueCount.textContent = state.hasNext
+        ? `1 live • ${state.queuedCount} queued`
+        : "1 live • queue empty";
+      elements.usedSongsCount.textContent = `${state.usedCount} used`;
+      elements.emptyUsedSongs.hidden = state.usedCount > 0;
     }
 
     function renderEditorFields() {
@@ -2007,6 +2352,7 @@
         : "No catalog details imported yet.";
       elements.descriptionInput.value = song.description;
       elements.artworkInput.value = song.albumArt;
+      elements.backgroundVideoInput.value = song.backgroundVideo;
       elements.previewInput.value = song.previewUrl;
       elements.appleMusicInput.value = song.links.appleMusic;
       elements.youtubeMusicInput.value = song.links.youtubeMusic;
@@ -2018,10 +2364,19 @@
     }
 
     function renderAdmin() {
+      const state = getRotationState();
+      const selectedIsArchived = data.selectedIndex < state.index;
+      const selectedIsCurrent = data.selectedIndex === state.index;
+
       elements.firstSwitchDate.value = data.firstSwitchDate;
       renderQueue();
       renderEditorFields();
       updateScheduleText();
+
+      elements.moveUpButton.disabled = selectedIsArchived || selectedIsCurrent || data.selectedIndex <= state.index + 1;
+      elements.moveDownButton.disabled = selectedIsArchived || selectedIsCurrent || data.selectedIndex >= data.songs.length - 1;
+      elements.deleteSongButton.disabled = selectedIsArchived || (selectedIsCurrent && !state.hasNext);
+      elements.duplicateSongButton.textContent = selectedIsArchived ? "Queue selected again" : "Duplicate selected";
     }
 
     function selectEditorSong(index) {
@@ -2032,13 +2387,26 @@
     }
 
     function moveSong(index, amount) {
+      const state = getRotationState();
       const target = index + amount;
-      if (target < 0 || target >= data.songs.length) return;
+      if (index <= state.index || target <= state.index || target >= data.songs.length) return;
       [data.songs[index], data.songs[target]] = [data.songs[target], data.songs[index]];
       data.selectedIndex = target;
       saveData();
       renderAdmin();
       renderPublic(target);
+    }
+
+    function queueArchivedSongAgain(index) {
+      const song = data.songs[index];
+      if (!song) return;
+      const stateBeforeAdd = getRotationState();
+      data.songs.push(clone(song));
+      rebaseScheduleForNewQueueItem(stateBeforeAdd);
+      data.selectedIndex = data.songs.length - 1;
+      saveData();
+      renderAdmin();
+      renderPublic(data.selectedIndex);
     }
 
     function createBlankSong() {
@@ -2050,7 +2418,7 @@
       elements.adminButton.textContent = "Admin open";
       renderAdmin();
       renderPublic(data.selectedIndex);
-      setCloudStatus(remoteInitialized ? "Connected to shared Netlify storage." : "Shared data has not been created yet.", remoteInitialized ? "success" : "");
+      setCloudStatus(remoteInitialized ? "Connected to shared Cloudflare storage." : "Shared data has not been created yet.", remoteInitialized ? "success" : "");
     }
 
     function closeAdmin() {
@@ -2110,6 +2478,26 @@
       return String(value || "").trim();
     }
 
+    function splitCombinedTitleArtist(value) {
+      const cleaned = String(value || "").trim();
+      if (!cleaned) return { title: "", artist: "" };
+
+      // Some Spotify metadata surfaces return a compact "Title - Artist"
+      // string instead of exposing the artist separately. Split that format
+      // only when the right-hand side looks like an artist rather than a
+      // common mix/version/remaster suffix.
+      const match = cleaned.match(/^(.*?)\s+[\u2013\u2014-]\s+(.+?)$/);
+      if (!match) return { title: cleaned, artist: "" };
+
+      const title = match[1].trim();
+      const artist = match[2].trim();
+      const likelyVersionSuffix = /^(?:remaster(?:ed)?(?:\s+\d{2,4})?|radio edit|edit|mix|remix|live|acoustic|instrumental|demo|version|mono|stereo|bonus track)(?:\b|\s|\()/i;
+      if (!title || !artist || likelyVersionSuffix.test(artist)) {
+        return { title: cleaned, artist: "" };
+      }
+      return { title, artist };
+    }
+
     function parseSpotifyTitle(value) {
       const cleaned = String(value || "")
         .replace(/\s*\|\s*Spotify\s*$/i, "")
@@ -2127,7 +2515,7 @@
         const match = cleaned.match(pattern);
         if (match) return { title: match[1].trim(), artist: match[2].trim() };
       }
-      return { title: cleaned, artist: "" };
+      return splitCombinedTitleArtist(cleaned);
     }
 
     async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
@@ -2225,6 +2613,28 @@
       return fetchJsonWithTimeout(
         `https://open.spotify.com/oembed?url=${encodeURIComponent(spotifyUrl)}`
       );
+    }
+
+    async function fetchResolvedServiceLinks(spotifyUrl, title, artist, country) {
+      if (!adminToken) throw new Error("Unlock Admin before resolving service links.");
+
+      const response = await fetch(LINK_RESOLVER_API, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "authorization": `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ spotifyUrl, title, artist, country })
+      });
+
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        adminToken = "";
+        safeSessionRemove(ADMIN_SESSION_KEY);
+        throw new Error("Admin session expired. Unlock Admin again.");
+      }
+      if (!response.ok) throw new Error(result.error || `Link resolver failed (${response.status})`);
+      return result;
     }
 
     async function fetchOdesli(spotifyUrl, country) {
@@ -2347,6 +2757,33 @@
       return count;
     }
 
+    function applyResolvedServiceLinks(song, result, { onlyMissing = false } = {}) {
+      const links = result?.links || {};
+      const supported = ["spotify", "appleMusic", "youtubeMusic", "amazonMusic"];
+      const applied = [];
+
+      for (const service of supported) {
+        const value = String(links[service] || "").trim();
+        if (!value) continue;
+        if (onlyMissing && song.links[service]) continue;
+        song.links[service] = value;
+        applied.push(service);
+      }
+
+      const metadata = result?.metadata || {};
+      if (metadata.title && (!song.title || song.title === "Untitled Song")) song.title = metadata.title;
+      if (metadata.artist && (!song.artist || /^(unknown artist|artist name|enter artist manually)$/i.test(song.artist))) {
+        song.artist = metadata.artist;
+      }
+      if (metadata.thumbnail && !song.albumArt) song.albumArt = metadata.thumbnail;
+
+      return applied;
+    }
+
+    function displayServiceList(services) {
+      return services.map(service => SERVICE_NAMES[service] || service).join(", ");
+    }
+
     async function importSpotifyForSelected() {
       const song = currentEditorSong();
       const raw = elements.spotifyInput.value.trim();
@@ -2453,6 +2890,36 @@
           if (directLinkCount) imported.push(`${directLinkCount} direct listening links`);
         }
 
+        try {
+          const enhanced = await fetchResolvedServiceLinks(
+            normalized,
+            song.title,
+            song.artist,
+            country
+          );
+          const applied = applyResolvedServiceLinks(song, enhanced);
+          if (applied.includes("appleMusic")) imported.push("Apple Music link");
+          if (applied.includes("youtubeMusic")) imported.push("YouTube Music link");
+          if (applied.includes("amazonMusic")) imported.push("Amazon Music link");
+          if (enhanced?.metadata?.artist && /^(artist name|unknown artist|artist unavailable|enter artist manually)$/i.test(song.artist.trim())) {
+            song.artist = enhanced.metadata.artist;
+            imported.push("artist");
+          }
+        } catch (resolverError) {
+          console.warn("Enhanced service-link lookup failed; keeping the links returned by the regular importer.", resolverError);
+        }
+
+        // Last-resort repair for metadata sources that return a combined
+        // "Song - Artist" title but omit a dedicated artist field.
+        if (!song.artist || /^(artist name|unknown artist|artist unavailable|enter artist manually)$/i.test(song.artist.trim())) {
+          const repaired = splitCombinedTitleArtist(song.title);
+          if (repaired.artist) {
+            song.title = repaired.title;
+            song.artist = repaired.artist;
+            imported.push("artist");
+          }
+        }
+
         if (!song.artist || /^(artist name|unknown artist|artist unavailable)$/i.test(song.artist.trim())) {
           song.artist = "Enter artist manually";
         }
@@ -2475,6 +2942,75 @@
         elements.spotifyStatus.className = "status-line error";
       } finally {
         $("importSpotify").disabled = false;
+      }
+    }
+
+    async function fillMissingAppleAndYouTubeLinks() {
+      if (!adminToken) {
+        elements.linkFillStatus.textContent = "Unlock Admin first.";
+        elements.linkFillStatus.className = "status-line error";
+        return;
+      }
+
+      const candidates = data.songs
+        .map((song, index) => ({ song, index }))
+        .filter(({ song }) => song.links.spotify && (!song.links.appleMusic || !song.links.youtubeMusic));
+
+      if (!candidates.length) {
+        elements.linkFillStatus.textContent = "Every Spotify song already has Apple Music and YouTube Music links.";
+        elements.linkFillStatus.className = "status-line success";
+        return;
+      }
+
+      const button = $("fillMissingLinks");
+      button.disabled = true;
+      let appleCount = 0;
+      let youtubeCount = 0;
+      let changedSongs = 0;
+
+      try {
+        for (let position = 0; position < candidates.length; position += 1) {
+          const { song } = candidates[position];
+          elements.linkFillStatus.textContent =
+            `Checking ${position + 1} of ${candidates.length}: ${song.title} — ${song.artist}`;
+          elements.linkFillStatus.className = "status-line";
+
+          try {
+            const result = await fetchResolvedServiceLinks(
+              song.links.spotify,
+              song.title,
+              song.artist,
+              preferredCountry()
+            );
+            const beforeApple = song.links.appleMusic;
+            const beforeYouTube = song.links.youtubeMusic;
+            applyResolvedServiceLinks(song, result, { onlyMissing: true });
+
+            if (!beforeApple && song.links.appleMusic) appleCount += 1;
+            if (!beforeYouTube && song.links.youtubeMusic) youtubeCount += 1;
+            if (beforeApple !== song.links.appleMusic || beforeYouTube !== song.links.youtubeMusic) {
+              changedSongs += 1;
+            }
+          } catch (error) {
+            console.warn(`Could not resolve links for ${song.title}`, error);
+          }
+
+          // Avoid hammering the external catalogs during a full-queue backfill.
+          await new Promise(resolve => setTimeout(resolve, 180));
+        }
+
+        if (changedSongs) {
+          saveData({ immediate: true });
+          renderAdmin();
+          if (!isAdminOpen()) renderPublic(publicSongIndex());
+        }
+
+        elements.linkFillStatus.textContent = changedSongs
+          ? `Filled ${appleCount} Apple Music link${appleCount === 1 ? "" : "s"} and ${youtubeCount} YouTube Music link${youtubeCount === 1 ? "" : "s"} across ${changedSongs} song${changedSongs === 1 ? "" : "s"}.`
+          : "No additional high-confidence direct links were found. Existing links were left unchanged.";
+        elements.linkFillStatus.className = `status-line ${changedSongs ? "success" : ""}`.trim();
+      } finally {
+        button.disabled = false;
       }
     }
 
@@ -2510,6 +3046,11 @@
     }
 
     elements.coverPlayButton.addEventListener("click", togglePlayback);
+
+    elements.backgroundVideo.addEventListener("error", () => {
+      elements.backgroundVideo.classList.remove("active");
+      elements.blurBackground.classList.remove("video-active");
+    });
 
     elements.audioPlayer.addEventListener("play", () => {
       setPlayIcons(true);
@@ -2567,7 +3108,7 @@
           setCloudStatus("Creating the shared site data for the first time…");
           saveData({ immediate: true });
         } else {
-          setCloudStatus("Connected to shared Netlify storage.", "success");
+          setCloudStatus("Connected to shared Cloudflare storage.", "success");
         }
       } catch (error) {
         elements.loginError.textContent = error.message || "Could not unlock Admin.";
@@ -2594,7 +3135,9 @@
     });
 
     $("addSong").addEventListener("click", () => {
+      const stateBeforeAdd = getRotationState();
       data.songs.push(createBlankSong());
+      rebaseScheduleForNewQueueItem(stateBeforeAdd);
       data.selectedIndex = data.songs.length - 1;
       saveData();
       renderAdmin();
@@ -2602,16 +3145,32 @@
     });
 
     $("duplicateSong").addEventListener("click", () => {
+      const state = getRotationState();
       const copy = clone(currentEditorSong());
-      copy.title = `${copy.title} Copy`;
-      data.songs.splice(data.selectedIndex + 1, 0, copy);
-      data.selectedIndex += 1;
+      if (data.selectedIndex < state.index) {
+        data.songs.push(copy);
+        rebaseScheduleForNewQueueItem(state);
+        data.selectedIndex = data.songs.length - 1;
+      } else {
+        copy.title = `${copy.title} Copy`;
+        data.songs.splice(data.selectedIndex + 1, 0, copy);
+        data.selectedIndex += 1;
+      }
       saveData();
       renderAdmin();
       renderPublic(data.selectedIndex);
     });
 
     $("deleteSong").addEventListener("click", () => {
+      const state = getRotationState();
+      if (data.selectedIndex < state.index) {
+        alert("Previously featured songs stay in the archive. Use Queue selected again to place a copy at the end of the active queue.");
+        return;
+      }
+      if (data.selectedIndex === state.index && !state.hasNext) {
+        alert("Add another queued song before deleting the only live song.");
+        return;
+      }
       if (data.songs.length <= 1) {
         alert("The site needs at least one song.");
         return;
@@ -2627,6 +3186,7 @@
     $("moveUp").addEventListener("click", () => moveSong(data.selectedIndex, -1));
     $("moveDown").addEventListener("click", () => moveSong(data.selectedIndex, 1));
     $("importSpotify").addEventListener("click", importSpotifyForSelected);
+    $("fillMissingLinks").addEventListener("click", fillMissingAppleAndYouTubeLinks);
 
     elements.spotifyInput.addEventListener("input", () => {
       currentEditorSong().links.spotify = elements.spotifyInput.value;
@@ -2638,6 +3198,7 @@
     bindSongInput(elements.artistInput, (song, value) => { song.artist = value || "Unknown Artist"; });
     bindSongInput(elements.descriptionInput, (song, value) => { song.description = value; });
     bindSongInput(elements.artworkInput, (song, value) => { song.albumArt = value; });
+    bindSongInput(elements.backgroundVideoInput, (song, value) => { song.backgroundVideo = value.trim(); });
     bindSongInput(elements.previewInput, (song, value) => {
       song.previewUrl = value;
       song.previewSource = value ? "Custom in-page preview" : "";
@@ -2739,6 +3300,7 @@
 
     window.addEventListener("resize", resizeVisualizer);
 
+    document.documentElement.dataset.appBuild = APP_BUILD;
     setPlayIcons(false);
     resizeVisualizer();
     renderPublic(publicSongIndex());
